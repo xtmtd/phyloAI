@@ -67,8 +67,11 @@ phyloai tree bi pb --matrix concat/matrix.phy --chain-names chain4,chain5 -o run
 # Resume all chains
 phyloai tree bi pb -o runs/tree/bi --resume
 
-# Resume selected chains
+# Resume selected chains only
 phyloai tree bi pb -o runs/tree/bi --resume chain1,chain3
+
+# Resume with a different MPI process count per chain (writes run_state.json)
+phyloai tree bi pb -o runs/tree/bi --resume --threads 5
 
 # Resume and extend to a new target
 phyloai tree bi pb -o runs/tree/bi --resume --nsamples 10000
@@ -107,7 +110,7 @@ phyloai tree bi pb --matrix concat/matrix.phy --dry-run
 | `--chains` | int ≥ 1 | 3 | Number of independent chains. |
 | `--chain-prefix` | str | `chain` | Prefix for auto-named chains. |
 | `--chain-names` | str | None | Comma-separated names. Overrides `--chains`/`--chain-prefix`. |
-| `--threads / -t` | int ≥ 2 | 4 | MPI processes per chain (`mpirun -np`). |
+| `--threads / -t` | int ≥ 2 | 4 | MPI processes per chain (`mpirun -np`). On resume, an explicit value overrides and persists; omission preserves the saved value. |
 
 ### Sampling
 
@@ -173,7 +176,7 @@ Resume: `mpirun -np <threads> pb_mpi <chainname>`
 
 ## Resume Semantics
 
-`run_state.json` is the source of truth. Adding chains with `--chain-names` validates model-parameter consistency. `--resume` reads stored state, optionally overrides `--nsamples`.
+`run_state.json` is the source of truth. Adding chains with `--chain-names` validates model-parameter consistency. `--resume` reads stored state, optionally overrides `--nsamples` and `--threads`; an explicit `--threads` is written back to `run_state.json`, while omitting it keeps the saved value.
 
 ## Outputs
 

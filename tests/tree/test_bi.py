@@ -376,6 +376,48 @@ def test_resume_bare_preserves_stored_nsamples(tmp_path: Path):
     assert payload["params"]["nsamples"] == 5000
 
 
+def test_resume_without_explicit_threads_preserves_saved_value(tmp_path: Path):
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    (out / "chains" / "chain1.trace").write_text("iter time loglik\n1 0 -10\n")
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 10, 5000, 2,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    payload = run_bi_pb(matrix=None, output_dir=out, resume=RESUME_ALL, dry_run=True)
+
+    assert payload["params"]["threads"] == 2
+    assert payload["data"]["chain_cmds"]["chain1"][:3] == ["mpirun", "-np", "2"]
+    assert _read_run_state(out) == state
+
+
+def test_resume_explicit_threads_overrides_saved_value(tmp_path: Path):
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    (out / "chains" / "chain1.trace").write_text("iter time loglik\n1 0 -10\n")
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 10, 5000, 2,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    payload = run_bi_pb(matrix=None, output_dir=out, resume=RESUME_ALL, threads=5, dry_run=True)
+
+    assert payload["params"]["threads"] == 5
+    assert payload["data"]["chain_cmds"]["chain1"][:3] == ["mpirun", "-np", "5"]
+    assert _read_run_state(out) == state
+
+
+def test_resume_rejects_threads_below_two(tmp_path: Path):
+    with pytest.raises(ValueError, match="--threads must be at least 2"):
+        run_bi_pb(matrix=None, output_dir=tmp_path / "out", resume=RESUME_ALL,
+                  threads=1, dry_run=True)
+
+
 def test_resume_with_nsamples_override_fake_tools(tmp_path: Path):
     tool_dir = tmp_path / "tools"
     tool_dir.mkdir()
@@ -407,6 +449,40 @@ def test_resume_with_nsamples_override_fake_tools(tmp_path: Path):
     import json
     reloaded = json.loads((out / "run_state.json").read_text())
     assert reloaded["nsamples"] == 10000
+
+
+def test_resume_explicit_threads_persists_to_run_state(tmp_path: Path, monkeypatch):
+    import phyloai.tree.bi as bi
+
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    (out / "chains" / "chain1.trace").write_text("iter time loglik\n1 0 -10\n")
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 1, 5000, 4,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    launched: dict[str, dict[str, list[str]]] = {}
+
+    def fake_run(output_dir, chain_names, chain_cmds, *args, **kwargs):
+        launched["chain_cmds"] = chain_cmds
+        return {"status": "success", "data": {}}
+
+    monkeypatch.setattr(bi, "_detect_tools", lambda *a, **k: {
+        "pb_mpi": "pb_mpi", "bpcomp": "bpcomp", "tracecomp": "tracecomp", "mpirun": "mpirun"})
+    monkeypatch.setattr(bi, "_detect_tool_versions", lambda *a, **k: {
+        "pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None})
+    monkeypatch.setattr(bi, "_run_bi_processes", fake_run)
+
+    run_bi_pb(matrix=None, output_dir=out, resume=RESUME_ALL, threads=6, quiet=True)
+
+    updated = _read_run_state(out)
+    assert updated["threads"] == 6
+    for key in set(state) - {"threads"}:
+        assert updated[key] == state[key]
+    assert launched["chain_cmds"]["chain1"][:3] == ["mpirun", "-np", "6"]
 
 
 def test_resume_with_nsamples_minus_one(tmp_path: Path):
