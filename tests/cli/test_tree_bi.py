@@ -66,6 +66,20 @@ def test_tree_bi_pb_resume_bare_parses(tmp_path: Path):
     assert result.exit_code == 0
 
 
+def test_tree_bi_pb_resume_explicit_threads_parses(tmp_path: Path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "run_state.json").write_text(
+        '{"chain_names": ["chain1"], "matrix": "m.phy", "model_flags": ["-cat", "-gtr", "-dgam", "4"], '
+        '"sample_freq": 1, "nsamples": -1, "threads": 2}'
+    )
+    result = CliRunner().invoke(
+        cli, ["tree", "bi", "pb", "--output-dir", str(out), "--resume", "--threads", "5", "--dry-run"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "-np 5" in result.output
+
+
 def test_tree_bi_pb_dry_run_fails_missing_matrix():
     result = CliRunner().invoke(cli, ["tree", "bi", "pb", "--matrix", "/nonexistent.phy", "--dry-run"])
     assert result.exit_code == 1

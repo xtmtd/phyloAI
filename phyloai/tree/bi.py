@@ -1153,7 +1153,7 @@ def run_bi_pb(
     chains: int = 3,
     chain_prefix: str = "chain",
     chain_names: str | None = None,
-    threads: int = 4,
+    threads: int | None = None,
     sample_freq: int = 1,
     nsamples: int | None = None,
     resume: str | None = None,
@@ -1180,6 +1180,11 @@ def run_bi_pb(
     tools = _detect_tools(pb_path, dry_run)
     tool_versions = _detect_tool_versions(tools) if not dry_run else {"pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None}
     nsamples_updated = False
+    threads_updated = False
+    if threads is None and resume is None:
+        threads = 4
+    if threads is not None and threads < 2:
+        raise ValueError("--threads must be at least 2")
     if resume is None:
         if nsamples is None:
             nsamples = -1
@@ -1194,9 +1199,15 @@ def run_bi_pb(
         names = _resolve_resume_names(resume, state)
         matrix = Path(state["matrix"])
         model_flags = list(state["model_flags"])
-        sample_freq = int(state["sample_freq"])
         stored_nsamples = int(state["nsamples"])
-        threads = int(state["threads"])
+        sample_freq = int(state["sample_freq"])
+        stored_threads = int(state["threads"])
+        threads = stored_threads if threads is None else threads
+        if threads < 2:
+            raise ValueError("--threads must be at least 2")
+        threads_updated = threads != stored_threads
+        if threads_updated:
+            state["threads"] = threads
         model = state.get("model", model)
         mixture = state.get("mixture", mixture)
         gamma_cats = state.get("gamma_cats", gamma_cats)
@@ -1210,6 +1221,7 @@ def run_bi_pb(
         else:
             nsamples = stored_nsamples
             nsamples_updated = False
+    assert threads is not None
     if not dry_run:
         # --- conflict check BEFORE any filesystem writes ---
         if not overwrite and output_dir.exists():
@@ -1229,7 +1241,7 @@ def run_bi_pb(
                 _update_run_state_for_new_chains(output_dir, names, state)
             else:
                 _write_run_state(output_dir, state)
-        elif nsamples_updated:
+        elif nsamples_updated or threads_updated:
             _write_run_state(output_dir, state)
     # --- auto-convert FASTA to PHYLIP for pb_mpi (skip on resume: matrix unused) ---
     if matrix is not None and resume is None:
