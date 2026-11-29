@@ -69,6 +69,9 @@ phyloai tree bi pb -o runs/tree/bi --resume
 # 恢复指定链
 phyloai tree bi pb -o runs/tree/bi --resume chain1,chain3
 
+# 恢复并调整每条链的 MPI 进程数（写回 run_state.json）
+phyloai tree bi pb -o runs/tree/bi --resume --threads 5
+
 # 自定义 PhyloBayes 工具目录
 phyloai tree bi pb --matrix concat/matrix.phy --pb-path /opt/pbmpi/bin
 
@@ -103,7 +106,7 @@ phyloai tree bi pb --matrix concat/matrix.phy --dry-run
 | `--chains` | int ≥ 1 | 3 | 独立链数。 |
 | `--chain-prefix` | str | `chain` | 自动命名链的前缀。 |
 | `--chain-names` | str | None | 逗号分隔的名称。覆盖 `--chains`/`--chain-prefix`。 |
-| `--threads / -t` | int ≥ 2 | 4 | 每条链的 MPI 进程数（`mpirun -np`）。 |
+| `--threads / -t` | int ≥ 2 | 4 | 每条链的 MPI 进程数（`mpirun -np`）。恢复时显式指定会覆盖 `run_state.json` 中的值，省略则保留已保存的值。 |
 
 ### 采样
 
@@ -163,7 +166,7 @@ phyloai tree bi pb --matrix concat/matrix.phy --dry-run
 
 ## 恢复语义
 
-`run_state.json` 是恢复的权威来源。使用 `--chain-names` 添加链时会验证模型参数一致性。`--resume` 读取存储状态，可选择覆盖 `--nsamples`。
+`run_state.json` 是恢复的权威来源。使用 `--chain-names` 添加链时会验证模型参数一致性。`--resume` 读取存储状态，可选择覆盖 `--nsamples` 与 `--threads`。
 
 ## 退出码
 
