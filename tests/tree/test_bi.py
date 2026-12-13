@@ -412,6 +412,14 @@ def test_resume_explicit_threads_overrides_saved_value(tmp_path: Path):
     assert _read_run_state(out) == state
 
 
+def test_run_bi_pb_fresh_default_threads_four(tmp_path: Path):
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    payload = run_bi_pb(matrix=matrix, output_dir=tmp_path / "out", dry_run=True)
+    assert payload["params"]["threads"] == 4
+    assert payload["data"]["chain_cmds"]["chain1"][:3] == ["mpirun", "-np", "4"]
+
+
 def test_resume_rejects_threads_below_two(tmp_path: Path):
     with pytest.raises(ValueError, match="--threads must be at least 2"):
         run_bi_pb(matrix=None, output_dir=tmp_path / "out", resume=RESUME_ALL,
@@ -483,6 +491,72 @@ def test_resume_explicit_threads_persists_to_run_state(tmp_path: Path, monkeypat
     for key in set(state) - {"threads"}:
         assert updated[key] == state[key]
     assert launched["chain_cmds"]["chain1"][:3] == ["mpirun", "-np", "6"]
+
+
+def test_resume_same_threads_does_not_rewrite_run_state(tmp_path: Path, monkeypatch):
+    import phyloai.tree.bi as bi
+
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    (out / "chains" / "chain1.trace").write_text("iter time loglik\n1 0 -10\n")
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 1, 5000, 4,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    writes: list[dict[str, object]] = []
+    monkeypatch.setattr(bi, "_write_run_state", lambda _dir, payload: writes.append(payload))
+    monkeypatch.setattr(bi, "_detect_tools", lambda *a, **k: {
+        "pb_mpi": "pb_mpi", "bpcomp": "bpcomp", "tracecomp": "tracecomp", "mpirun": "mpirun"})
+    monkeypatch.setattr(bi, "_detect_tool_versions", lambda *a, **k: {
+        "pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None})
+    monkeypatch.setattr(bi, "_run_bi_processes", lambda *a, **k: {"status": "success", "data": {}})
+
+    run_bi_pb(matrix=None, output_dir=out, resume=RESUME_ALL, threads=4, quiet=True)
+
+    assert writes == []
+    assert _read_run_state(out) == state
+
+
+def test_resume_threads_and_nsamples_joint_override_persists(tmp_path: Path, monkeypatch):
+    import phyloai.tree.bi as bi
+
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    (out / "chains" / "chain1.trace").write_text("iter time loglik\n1 0 -10\n")
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 1, 5000, 4,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    launched: dict[str, object] = {}
+
+    def fake_run(output_dir, chain_names, chain_cmds, tools, tool_versions, params, command, run_start, nsamples, *args, **kwargs):
+        launched["chain_cmds"] = chain_cmds
+        launched["nsamples"] = nsamples
+        return {"status": "success", "params": params, "data": {"chain_cmds": chain_cmds}}
+
+    monkeypatch.setattr(bi, "_detect_tools", lambda *a, **k: {
+        "pb_mpi": "pb_mpi", "bpcomp": "bpcomp", "tracecomp": "tracecomp", "mpirun": "mpirun"})
+    monkeypatch.setattr(bi, "_detect_tool_versions", lambda *a, **k: {
+        "pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None})
+    monkeypatch.setattr(bi, "_run_bi_processes", fake_run)
+
+    payload = run_bi_pb(matrix=None, output_dir=out, resume=RESUME_ALL, threads=8, nsamples=20000, quiet=True)
+
+    updated = _read_run_state(out)
+    assert updated["threads"] == 8
+    assert updated["nsamples"] == 20000
+    for key in set(state) - {"threads", "nsamples"}:
+        assert updated[key] == state[key]
+    assert launched["chain_cmds"]["chain1"][:3] == ["mpirun", "-np", "8"]
+    assert launched["nsamples"] == 20000
+    assert payload["params"]["threads"] == 8
+    assert payload["params"]["nsamples"] == 20000
 
 
 def test_resume_with_nsamples_minus_one(tmp_path: Path):

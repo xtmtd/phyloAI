@@ -70,7 +70,7 @@ Parameters are displayed in grouped sections via `rich_click` `OPTION_GROUPS`.
 | `--chains` | int | `3` | Number of independent chains to launch, auto-named `<prefix>1`, `<prefix>2`, ... |
 | `--chain-prefix` | str | `chain` | Prefix for auto-named chains. |
 | `--chain-names` | str | None | Explicit chain names, comma-separated (e.g. `chain4,chain5`). Overrides `--chains` and `--chain-prefix`. Use to add chains to an existing run directory. |
-| `--threads` | int | `4` | MPI processes per chain (`mpirun -np`). Minimum 2 (1 master + N-1 slaves). |
+| `--threads` | int | `4` (fresh) | MPI processes per chain (`mpirun -np`). Minimum 2 (1 master + N-1 slaves). Fresh runs default to `4`; on `--resume`, omitting `--threads` uses the stored value in `run_state.json`, while an explicit `--threads` overrides and persists it. |
 
 The effective names list is resolved as: if `--chain-names` is given, use it; else generate `[prefix+str(i) for i in range(1, chains+1)]`.
 
@@ -95,7 +95,7 @@ To stop a forever-running chain: use a stop signal (`Ctrl+C`/SIGINT, SIGTERM, or
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `--resume [CHAINS]` | optional str | Resume existing chains from their current state. No value = resume all chains listed in `run_state.json`. Comma-separated names = resume only those chains (e.g. `--resume chain1,chain3`). Resume uses the native pb_mpi mechanism: `mpirun -np <threads> pb_mpi <chainname>` (no `-d` or model flags; pb_mpi reads from `.chain` file). The `--nsamples` target from `run_state.json` is used unless overridden by a user-provided `--nsamples` value (e.g. `--resume --nsamples 10000` to extend a 5000-cycle run). Chains already at the resolved target are skipped; running chains receive a soft-stop when they reach the target. Click implementation: `@click.option('--resume', default=None, is_flag=False, flag_value='__ALL__', help='...')` — absent = `None`, bare `--resume` = `'__ALL__'`, `--resume chain1,chain2` = `'chain1,chain2'`. |
+| `--resume [CHAINS]` | optional str | Resume existing chains from their current state. No value = resume all chains listed in `run_state.json`. Comma-separated names = resume only those chains (e.g. `--resume chain1,chain3`). Resume uses the native pb_mpi mechanism: `mpirun -np <threads> pb_mpi <chainname>` (no `-d` or model flags; pb_mpi reads from `.chain` file). Both `--nsamples` and `--threads` from `run_state.json` are used unless overridden by explicit user-provided values (e.g. `--resume --nsamples 10000 --threads 8`); explicit overrides update `run_state.json`. Chains already at the resolved target are skipped; running chains receive a soft-stop when they reach the target. Click implementation: `@click.option('--resume', default=None, is_flag=False, flag_value='__ALL__', help='...')` — absent = `None`, bare `--resume` = `'__ALL__'`, `--resume chain1,chain2` = `'chain1,chain2'`. |
 
 #### Tool
 
@@ -141,6 +141,9 @@ Usage: phyloai tree bi pb [OPTIONS]
 
     # Resume and run forever (was previously set to 5000)
     phyloai tree bi pb --output-dir runs/tree/bi --resume --nsamples -1
+
+    # Resume with a different MPI process count per chain
+    phyloai tree bi pb --output-dir runs/tree/bi --resume --threads 8
 ```
 
 ### 2.3 `rich_click` Option Groups
@@ -174,7 +177,7 @@ click.rich_click.OPTION_GROUPS["phyloai tree bi"] = [
 2. Detect tools: `pb_mpi`, `bpcomp`, `tracecomp`, `mpirun` via `ToolEnv`. `require()` raises `FileNotFoundError` (exit code 3) if any is missing. `readpb_mpi` is registered but not required at this stage.
 3. Prepare output directory: if `--overwrite`, delete and recreate. If directory exists and is non-empty without `--overwrite`, raise `ValueError` (exit code 1) — unless `--resume` is set or `--chain-names` adds new chains only.
 4. Create subdirectories: `output_dir/chains/`, `output_dir/convergence/`.
-5. Write `output_dir/run_state.json` (fresh run only; not overwritten on resume). This file persists parameters needed for resume (see Section 3.4).
+5. Write `output_dir/run_state.json` on fresh launch, update it when adding chains via `--chain-names`, and update it on `--resume` only when `--nsamples` or `--threads` is explicitly overridden to a new value (skipped under `--dry-run`). This file persists parameters needed for resume (see Section 3.3).
 6. Build and launch all chain processes in parallel (`subprocess.Popen`), working directory = `output_dir/chains/`.
 7. Enter monitoring loop.
 
@@ -204,7 +207,7 @@ No `-d` or model flags. pb_mpi reads all settings from the existing `.chain` fil
 
 ### 3.3 run_state.json
 
-`output_dir/run_state.json` records the run configuration. It is created on fresh launch and **updated (not replaced) when new chains are added via `--chain-names`**. It is never modified during `--resume`.
+`output_dir/run_state.json` is a **hybrid** state file: original model and sampling-definition parameters (`matrix`, `model_flags`, `sample_freq`, `model`, `mixture`, `gamma_cats`, `start_tree`, `fix_tree`) remain fixed as the original run configuration, whereas execution-control parameters (`nsamples`, `threads`) reflect the latest explicitly accepted values. It is created on fresh launch, **updated (not replaced) when new chains are added via `--chain-names`**, and updated during `--resume` only when `--nsamples` or `--threads` is explicitly overridden to a different value.
 
 ```json
 {
@@ -220,14 +223,17 @@ No `-d` or model flags. pb_mpi reads all settings from the existing `.chain` fil
 **Adding chains (`--chain-names chain4,chain5` to an existing directory):**
 
 1. Read existing `run_state.json`.
-2. Validate that the current invocation's model parameters (`model_flags`, `sample_freq`, `nsamples`, `threads`) match the stored values. If any differ, raise `ValueError` (exit code 1): `"Model parameters conflict with existing run_state.json. Use --resume to continue existing chains or choose a different --output-dir."`.
+2. Validate that the current invocation's model and execution parameters (`model_flags`, `sample_freq`, `nsamples`, `threads`, `model`, `mixture`, `gamma_cats`) match the stored values. If any differ, raise `ValueError` (exit code 1): `"Model parameters conflict with existing run_state.json. Use --resume to continue existing chains or choose a different --output-dir."`. `threads` is included in this equality check so newly added chains in the same output directory match the current per-chain MPI parallelism; if `threads` was previously updated on `--resume`, `--chain-names` must pass that updated value.
 3. Validate that none of the new chain names already exist in `chain_names` (would overwrite existing chains without `--overwrite`).
 4. Append new names to `chain_names` and rewrite `run_state.json`.
 5. Launch only the new chains (fresh run command).
 
 **On `--resume`:**
 
-1. Read `run_state.json` to obtain stored `nsamples`, `chain_names`, and other parameters. If the user-provided `--nsamples` value differs from the stored value, use the user-provided value and update `run_state.json` (this enables extending a completed run, e.g. `--resume --nsamples 10000` after a 5000-cycle run). If `--nsamples` is not explicitly provided (default `-1`), the stored value is used.
+1. Read `run_state.json` to obtain stored `nsamples`, `threads`, `chain_names`, and other parameters.
+   - If `--nsamples` is explicitly provided (`nsamples != stored_nsamples`, or non-`None` in `run_bi_pb`), validate (`-1` or `>= 1`), use the user-provided value, and mark `run_state.json` for update (enabling extending a completed run, e.g. `--resume --nsamples 10000`). If `--nsamples` is omitted (`None`), use the stored value.
+   - If `--threads` is explicitly provided, validate (`>= 2`) and use the user-provided value; if it differs from stored `threads`, mark `run_state.json` for update. If `--threads` is omitted (`None`), use the stored value without rewriting `run_state.json`.
+   - Note on MPI process count and sampling trajectory: `pb_mpi` resumes chain and RNG state from `<chainname>.chain` on the master rank. Changing `-np` (`--threads`) changes parallel likelihood/site partitioning across MPI slave ranks without changing the model or target posterior distribution, though a different rank count can alter floating-point reduction order so the continued trajectory is not guaranteed to be bit-identical to an uninterrupted run at the original `-np`.
 2. Resolve which chains to resume: `'__ALL__'` → all names in `run_state.json`; comma-separated string → only those names (validate each exists in `run_state.json`).
 3. For each chain to resume: read its `.trace` file to get current length. If `nsamples != -1` and `current_length >= nsamples`, skip that chain and print `"chain1: already at target (6420 >= 10000 samples), skipping"`.
 4. Launch remaining chains with resume command.
