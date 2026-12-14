@@ -70,7 +70,7 @@ Parameters are displayed in grouped sections via `rich_click` `OPTION_GROUPS`.
 | `--chains` | int | `3` | Number of independent chains to launch, auto-named `<prefix>1`, `<prefix>2`, ... |
 | `--chain-prefix` | str | `chain` | Prefix for auto-named chains. |
 | `--chain-names` | str | None | Explicit chain names, comma-separated (e.g. `chain4,chain5`). Overrides `--chains` and `--chain-prefix`. Use to add chains to an existing run directory. |
-| `--threads` | int | `4` (fresh) | MPI processes per chain (`mpirun -np`). Minimum 2 (1 master + N-1 slaves). Fresh runs default to `4`; on `--resume`, omitting `--threads` uses the stored value in `run_state.json`, while an explicit `--threads` overrides and persists it. When adding chains via `--chain-names`, omitting `--threads` inherits the stored value; an explicit value must match it. |
+| `--threads` | int | `4` (fresh) | MPI processes per chain (`mpirun -np`). Minimum 2 (1 master + N-1 slaves). Fresh runs default to `4`; on `--resume`, omitting `--threads` uses the stored value in `run_state.json`, while an explicit `--threads` overrides it and is written back only when it differs from the stored value. When adding chains via `--chain-names`, omitting `--threads` inherits the stored value; an explicit value must match it. |
 
 The effective names list is resolved as: if `--chain-names` is given, use it; else generate `[prefix+str(i) for i in range(1, chains+1)]`.
 
@@ -223,7 +223,7 @@ No `-d` or model flags. pb_mpi reads all settings from the existing `.param` fil
 **Adding chains (`--chain-names chain4,chain5` to an existing directory):**
 
 1. Read existing `run_state.json`.
-2. Validate that the current invocation's model and execution parameters (`model_flags`, `sample_freq`, `nsamples`, `threads`, `model`, `mixture`, `gamma_cats`) match the stored values. If any differ, raise `ValueError` (exit code 1): `"Model parameters conflict with existing run_state.json. Use --resume to continue existing chains or choose a different --output-dir."`. `sample_freq`, `nsamples`, and `threads` are execution/sampling controls: when omitted, they inherit the stored values; when explicitly provided, they must match the stored values. The other entries are model parameters and must always match.
+2. Validate that the current invocation's model and execution parameters (`matrix`, `model_flags`, `sample_freq`, `nsamples`, `threads`, `model`, `mixture`, `gamma_cats`) match the stored values. If any differ, raise `ValueError` (exit code 1): `"Model parameters conflict with existing run_state.json. Use --resume to continue existing chains or choose a different --output-dir."`. `sample_freq`, `nsamples`, and `threads` are execution/sampling controls: when omitted, they inherit the stored values; when explicitly provided, they must match the stored values. The other entries are model parameters and must always match.
 3. Validate that none of the new chain names already exist in `chain_names` (would overwrite existing chains without `--overwrite`).
 4. Append new names to `chain_names` and rewrite `run_state.json`.
 5. Launch only the new chains (fresh run command).
