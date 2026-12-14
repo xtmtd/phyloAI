@@ -1508,7 +1508,7 @@ def bi_group() -> None:
     type=click.IntRange(2, None),
     default=None,
     show_default=False,
-    help="MPI processes per chain (mpirun -np). Fresh runs default to 4. On resume, an explicit value overrides run_state.json and is written back; when omitted, the saved value is used. When adding chains, omitting this option inherits the saved value; an explicit different value is rejected.",
+    help="MPI processes per chain (mpirun -np). Fresh runs default to 4. On resume, an explicit value overrides run_state.json and is written back only when it differs from the stored value; when omitted, the saved value is used. When adding chains, omitting this option inherits the saved value; an explicit different value is rejected.",
 )
 @click.option(
     "--sample-freq",
