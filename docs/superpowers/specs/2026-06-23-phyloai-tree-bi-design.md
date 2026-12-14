@@ -95,7 +95,7 @@ To stop a forever-running chain: use a stop signal (`Ctrl+C`/SIGINT, SIGTERM, or
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `--resume [CHAINS]` | optional str | Resume existing chains from their current state. No value = resume all chains listed in `run_state.json`. Comma-separated names = resume only those chains (e.g. `--resume chain1,chain3`). Resume uses the native pb_mpi mechanism: `mpirun -np <threads> pb_mpi <chainname>` (no `-d` or model flags; pb_mpi reads from `.chain` file). Both `--nsamples` and `--threads` from `run_state.json` are used unless overridden by explicit user-provided values (e.g. `--resume --nsamples 10000 --threads 8`); explicit overrides update `run_state.json`. Chains already at the resolved target are skipped; running chains receive a soft-stop when they reach the target. Click implementation: `@click.option('--resume', default=None, is_flag=False, flag_value='__ALL__', help='...')` — absent = `None`, bare `--resume` = `'__ALL__'`, `--resume chain1,chain2` = `'chain1,chain2'`. |
+| `--resume [CHAINS]` | optional str | Resume existing chains from their current state. No value = resume all chains listed in `run_state.json`. Comma-separated names = resume only those chains (e.g. `--resume chain1,chain3`). Resume uses the native pb_mpi mechanism: `mpirun -np <threads> pb_mpi <chainname>` (no `-d` or model flags; pb_mpi restarts from `<chainname>.param`). Both `--nsamples` and `--threads` from `run_state.json` are used unless overridden by explicit user-provided values (e.g. `--resume --nsamples 10000 --threads 8`); an explicit override updates `run_state.json` only when the resolved value differs from the stored value. Chains already at the resolved target are skipped; running chains receive a soft-stop when they reach the target. Click implementation: `@click.option('--resume', default=None, is_flag=False, flag_value='__ALL__', help='...')` — absent = `None`, bare `--resume` = `'__ALL__'`, `--resume chain1,chain2` = `'chain1,chain2'`. |
 
 #### Tool
 
@@ -203,7 +203,7 @@ Model flags are assembled from CLI parameters:
 mpirun -np <threads> pb_mpi <chainname>
 ```
 
-No `-d` or model flags. pb_mpi reads all settings from the existing `.chain` file.
+No `-d` or model flags. pb_mpi reads all settings from the existing `.param` file.
 
 ### 3.3 run_state.json
 
@@ -233,7 +233,7 @@ No `-d` or model flags. pb_mpi reads all settings from the existing `.chain` fil
 1. Read `run_state.json` to obtain stored `nsamples`, `threads`, `chain_names`, and other parameters.
    - If `--nsamples` is explicitly provided (`nsamples != stored_nsamples`, or non-`None` in `run_bi_pb`), validate (`-1` or `>= 1`), use the user-provided value, and mark `run_state.json` for update (enabling extending a completed run, e.g. `--resume --nsamples 10000`). If `--nsamples` is omitted (`None`), use the stored value.
    - If `--threads` is explicitly provided, validate (`>= 2`) and use the user-provided value; if it differs from stored `threads`, mark `run_state.json` for update. If `--threads` is omitted (`None`), use the stored value without rewriting `run_state.json`.
-   - Note on MPI process count and sampling trajectory: `pb_mpi` resumes chain and RNG state from `<chainname>.chain` on the master rank. Changing `-np` (`--threads`) changes parallel likelihood/site partitioning across MPI slave ranks without changing the model or target posterior distribution, though a different rank count can alter floating-point reduction order so the continued trajectory is not guaranteed to be bit-identical to an uninterrupted run at the original `-np`.
+   - Note on MPI process count and sampling trajectory: `pb_mpi` restarts from `<chainname>.param`. `<chainname>.chain` is the posterior sample file used by `readpb_mpi`. Changing `-np` (`--threads`) changes parallel likelihood/site partitioning across MPI slave ranks without changing the model or target posterior distribution, though a different rank count can alter floating-point reduction order so the continued trajectory is not guaranteed to be bit-identical to an uninterrupted run at the original `-np`.
 2. Resolve which chains to resume: `'__ALL__'` → all names in `run_state.json`; comma-separated string → only those names (validate each exists in `run_state.json`).
 3. For each chain to resume: read its `.trace` file to get current length. If `nsamples != -1` and `current_length >= nsamples`, skip that chain and print `"chain1: already at target (6420 >= 10000 samples), skipping"`.
 4. Launch remaining chains with resume command.

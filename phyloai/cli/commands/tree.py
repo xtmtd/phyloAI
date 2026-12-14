@@ -1556,7 +1556,7 @@ def bi_group() -> None:
     default=None,
     is_flag=False,
     flag_value="__ALL__",
-    help="Resume chains from their .chain state. Bare --resume resumes all chains in run_state.json. --resume chain1,chain3 resumes only those. Mutually exclusive with --overwrite. Use --nsamples to extend to a new target (e.g. --resume --nsamples 10000 to continue from 5000), and --threads to change MPI processes per chain.",
+    help="Resume chains from their saved state. Bare --resume resumes all chains in run_state.json. --resume chain1,chain3 resumes only those. Mutually exclusive with --overwrite. Use --nsamples to extend to a new target (e.g. --resume --nsamples 10000 to continue from 5000), and --threads to change MPI processes per chain.",
 )
 @click.option(
     "--overwrite",
