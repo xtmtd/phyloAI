@@ -792,6 +792,7 @@ def _run_one_iqtree(
                 text=True,
             )
             _, stderr_text = child.communicate()
+            result["tool_stderr"] = stderr_text
             returncode = child.returncode
 
         wall_time = _time.monotonic() - start
@@ -1786,13 +1787,15 @@ def _assemble_iqtree_result(
             "warnings": [],
         }
     else:
-        first = results[0] if results else {}
+        first = (results or failed_results)[0]
         data_block = {
             "cmd": first.get("cmd", []),
             "tool_stderr": first.get("tool_stderr", ""),
-            "output": first.get("output_tree", ""),
+            "output": "" if failed_results else first.get("output_tree", ""),
             "warnings": first.get("warnings", []),
         }
+        if failed_results:
+            data_block["failed"] = [{k: v for k, v in first.items() if k != "tool_stderr"}]
 
     payload: dict[str, Any] = {
         "status": "error" if is_error else "success",

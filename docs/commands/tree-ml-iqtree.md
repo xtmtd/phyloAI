@@ -161,6 +161,8 @@ runs/tree/ml/iqtree/
 ├── result.json
 ```
 
+If IQ-TREE fails, the CLI exits with code `2`. In `result.json`, `data.failed[0]` gives the failure reason and log paths. `data.cmd` contains the command arguments, `data.tool_stderr` contains any captured stderr, and `data.output` is empty.
+
 ### Batch mode (`--msa-dir`)
 
 ```

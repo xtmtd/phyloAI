@@ -160,6 +160,8 @@ runs/tree/ml/iqtree/
 ├── result.json
 ```
 
+若 IQ-TREE 运行失败，CLI 以退出码 `2` 退出。可在 `result.json` 的 `data.failed[0]` 中查看失败原因和日志路径。`data.cmd` 保存命令参数，`data.tool_stderr` 保存捕获的标准错误输出，`data.output` 为空。
+
 ### 批量模式（`--msa-dir`）
 
 ```

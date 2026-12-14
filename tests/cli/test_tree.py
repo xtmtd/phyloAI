@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
+import shutil
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from phyloai.cli.main import cli
@@ -341,6 +344,34 @@ def test_tree_ml_iqtree_quiet_dry_run_single(tmp_path: Path) -> None:
     ])
 
     assert result.exit_code == 0
+
+
+@pytest.mark.skipif(not shutil.which("iqtree3"), reason="iqtree3 not found in PATH")
+def test_tree_ml_iqtree_single_failure_writes_diagnostics(tmp_path: Path) -> None:
+    # IQ-TREE requires at least three sequences.
+    matrix = tmp_path / "matrix.fa"
+    matrix.write_text(">a\nMKTLLL\n>b\nMKTLIL\n")
+    out_dir = tmp_path / "out"
+
+    result = CliRunner().invoke(cli, [
+        "tree", "ml", "iqtree",
+        "--matrix", str(matrix), "--output-dir", str(out_dir),
+        "--seq-type", "AA", "--model", "LG", "--boot", "0", "--threads", "1",
+    ])
+
+    assert result.exit_code == 2, result.output
+    assert "data.failed" in result.output
+    saved = json.loads((out_dir / "result.json").read_text())
+    assert saved["status"] == "error"
+    assert saved["key_results"]["n_failed"] == 1
+    data = saved["data"]
+    assert data["output"] == ""
+    failure, = data["failed"]
+    assert failure["reason"]
+    assert failure["cmd"] == data["cmd"]
+    assert data["cmd"][data["cmd"].index("-s") + 1] == str(matrix.resolve())
+    assert Path(failure["log_file"]).is_file()
+    assert "tool_stderr" not in failure
 
 
 def test_tree_ml_iqtree_custom_profile_dry_run(tmp_path: Path) -> None:
