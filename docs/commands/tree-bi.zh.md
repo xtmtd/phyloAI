@@ -106,14 +106,14 @@ phyloai tree bi pb --matrix concat/matrix.phy --dry-run
 | `--chains` | int ≥ 1 | 3 | 独立链数。 |
 | `--chain-prefix` | str | `chain` | 自动命名链的前缀。 |
 | `--chain-names` | str | None | 逗号分隔的名称。覆盖 `--chains`/`--chain-prefix`。 |
-| `--threads / -t` | int ≥ 2 | 4 | 每条链的 MPI 进程数（`mpirun -np`）。恢复时显式指定会覆盖 `run_state.json` 中的值，省略则保留已保存的值。 |
+| `--threads / -t` | int ≥ 2 | 4 | 每条链的 MPI 进程数（`mpirun -np`）。恢复时显式指定会覆盖 `run_state.json` 中的值，省略则保留已保存的值。添加链时省略会继承已保存的值；显式指定不同的值会报错。 |
 
 ### 采样
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `--sample-freq` | int ≥ 1 | 1 | 每 N 个循环保存一个点。 |
-| `--nsamples` | int | `-1` | 每条链在 N 个 MCMC 总循环后停止。`-1` = 无限运行。使用 `--sample-freq N` 时，保存点数 = 循环数 / N。 |
+| `--sample-freq` | int ≥ 1 | 1 | 每 N 个循环保存一个点。恢复时使用已保存的值。添加链时省略会继承已保存的值；显式指定不同的值会报错。 |
+| `--nsamples` | int | `-1` | 每条链在 N 个 MCMC 总循环后停止。`-1` = 无限运行。使用 `--sample-freq N` 时，保存点数 = 循环数 / N。恢复时显式指定且与保存值不同才写回，省略则使用保存值。添加链时省略会继承已保存的值；显式指定不同的值会报错。 |
 
 ### 收敛监控
 
@@ -166,7 +166,7 @@ phyloai tree bi pb --matrix concat/matrix.phy --dry-run
 
 ## 恢复语义
 
-`run_state.json` 是恢复的权威来源。使用 `--chain-names` 添加链时会验证模型参数一致性。`--resume` 读取存储状态，可选择覆盖 `--nsamples` 与 `--threads`。
+`run_state.json` 是恢复的权威来源。使用 `--chain-names` 添加链时会验证模型参数一致性；省略 `--sample-freq`、`--nsamples` 或 `--threads` 时继承已保存的值，显式指定不同的值会报错。`--resume` 读取存储状态，可选择覆盖 `--nsamples` 与 `--threads`；显式指定且与保存值不同时才写回，省略则保留已保存的值。`--sample-freq` 在恢复时不可覆盖，始终使用已保存的值。
 
 ## 退出码
 
