@@ -110,14 +110,14 @@ phyloai tree bi pb --matrix concat/matrix.phy --dry-run
 | `--chains` | int ≥ 1 | 3 | Number of independent chains. |
 | `--chain-prefix` | str | `chain` | Prefix for auto-named chains. |
 | `--chain-names` | str | None | Comma-separated names. Overrides `--chains`/`--chain-prefix`. |
-| `--threads / -t` | int ≥ 2 | 4 | MPI processes per chain (`mpirun -np`). On resume, an explicit value overrides and persists; omission preserves the saved value. |
+| `--threads / -t` | int ≥ 2 | 4 | MPI processes per chain (`mpirun -np`). On resume, an explicit value overrides and persists; omission preserves the saved value. When adding chains, omission inherits the saved value; an explicit different value is rejected. |
 
 ### Sampling
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--sample-freq` | int ≥ 1 | 1 | Save one point every N cycles. |
-| `--nsamples` | int | `-1` | Total MCMC cycles per chain before stopping. `-1` = run forever. With `--sample-freq N`, saved points = cycles / N. |
+| `--sample-freq` | int ≥ 1 | 1 | Save one point every N cycles. On resume the saved value is used. When adding chains, omission inherits the saved value; an explicit different value is rejected. |
+| `--nsamples` | int | `-1` | Total MCMC cycles per chain before stopping. `-1` = run forever. With `--sample-freq N`, saved points = cycles / N. On resume, an explicit value is written back only when it differs; omission uses the saved value. When adding chains, omission inherits the saved value; an explicit different value is rejected. |
 
 ### Convergence Monitoring
 
@@ -176,7 +176,7 @@ Resume: `mpirun -np <threads> pb_mpi <chainname>`
 
 ## Resume Semantics
 
-`run_state.json` is the source of truth. Adding chains with `--chain-names` validates model-parameter consistency. `--resume` reads stored state, optionally overrides `--nsamples` and `--threads`; an explicit `--threads` is written back to `run_state.json`, while omitting it keeps the saved value.
+`run_state.json` is the source of truth. Adding chains with `--chain-names` validates model-parameter consistency; when `--sample-freq`, `--nsamples`, or `--threads` is omitted, the stored value is inherited, while an explicit different value is rejected. `--resume` reads stored state and optionally overrides `--nsamples` and `--threads`; an explicit value is written back only when it differs from the saved value, while omitting it keeps the saved value. `--sample-freq` is not overridable on resume; the stored value is used.
 
 ## Outputs
 
