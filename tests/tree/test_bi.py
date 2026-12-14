@@ -242,6 +242,73 @@ def test_update_run_state_rejects_mismatched_model(tmp_path: Path):
         _update_run_state_for_new_chains(tmp_path, ["chain2"], payload_2)
 
 
+def test_add_chains_inherits_stored_execution_values(tmp_path: Path, monkeypatch):
+    import phyloai.tree.bi as bi
+
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 10, 10000, 8,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    launched: dict[str, object] = {}
+
+    def fake_run(output_dir, chain_names, chain_cmds, tools, tool_versions, params, command, run_start, nsamples, *args, **kwargs):
+        launched["chain_cmds"] = chain_cmds
+        launched["nsamples"] = nsamples
+        return {"status": "success", "params": params, "data": {"chain_cmds": chain_cmds}}
+
+    monkeypatch.setattr(bi, "_detect_tools", lambda *a, **k: {
+        "pb_mpi": "pb_mpi", "bpcomp": "bpcomp", "tracecomp": "tracecomp", "mpirun": "mpirun"})
+    monkeypatch.setattr(bi, "_detect_tool_versions", lambda *a, **k: {
+        "pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None})
+    monkeypatch.setattr(bi, "_run_bi_processes", fake_run)
+
+    payload = run_bi_pb(matrix=matrix, output_dir=out, chain_names="chain2", quiet=True)
+
+    assert payload["params"]["threads"] == 8
+    assert payload["params"]["nsamples"] == 10000
+    assert payload["params"]["sample_freq"] == 10
+    cmd = launched["chain_cmds"]["chain2"]
+    assert cmd[:3] == ["mpirun", "-np", "8"]
+    x_index = cmd.index("-x")
+    assert cmd[x_index + 1:x_index + 3] == ["10", "10000"]
+    updated = _read_run_state(out)
+    assert updated["chain_names"] == ["chain1", "chain2"]
+    assert updated["threads"] == 8
+    assert updated["nsamples"] == 10000
+    assert updated["sample_freq"] == 10
+
+
+@pytest.mark.parametrize("override", [
+    {"threads": 4},
+    {"nsamples": 5000},
+    {"sample_freq": 1},
+])
+def test_add_chains_rejects_explicit_mismatched_execution_values(tmp_path: Path, monkeypatch, override):
+    import phyloai.tree.bi as bi
+
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 10, 10000, 8,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    monkeypatch.setattr(bi, "_detect_tools", lambda *a, **k: {
+        "pb_mpi": "pb_mpi", "bpcomp": "bpcomp", "tracecomp": "tracecomp", "mpirun": "mpirun"})
+    monkeypatch.setattr(bi, "_detect_tool_versions", lambda *a, **k: {
+        "pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None})
+
+    with pytest.raises(ValueError, match="conflict"):
+        run_bi_pb(matrix=matrix, output_dir=out, chain_names="chain2", quiet=True, **override)
+
+
 def test_resolve_resume_all():
     state = {"chain_names": ["chain1", "chain2"]}
     assert _resolve_resume_names(RESUME_ALL, state) == ["chain1", "chain2"]
@@ -518,6 +585,41 @@ def test_resume_same_threads_does_not_rewrite_run_state(tmp_path: Path, monkeypa
 
     assert writes == []
     assert _read_run_state(out) == state
+
+
+def test_resume_same_nsamples_does_not_rewrite_run_state(tmp_path: Path, monkeypatch):
+    import phyloai.tree.bi as bi
+
+    matrix = tmp_path / "m.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    out = tmp_path / "out"
+    (out / "chains").mkdir(parents=True)
+    (out / "convergence").mkdir()
+    (out / "chains" / "chain1.trace").write_text("iter time loglik\n1 0 -10\n")
+    state = _state_payload(["chain1"], matrix, ["-cat", "-gtr", "-dgam", "4"], 1, 5000, 4,
+                           model="gtr", mixture="auto", gamma_cats=4)
+    _write_run_state(out, state)
+
+    writes: list[dict[str, object]] = []
+    launched: dict[str, object] = {}
+
+    def fake_run(output_dir, chain_names, chain_cmds, tools, tool_versions, params, command, run_start, nsamples, *args, **kwargs):
+        launched["nsamples"] = nsamples
+        return {"status": "success", "params": params, "data": {"chain_cmds": chain_cmds}}
+
+    monkeypatch.setattr(bi, "_write_run_state", lambda _dir, payload: writes.append(payload))
+    monkeypatch.setattr(bi, "_detect_tools", lambda *a, **k: {
+        "pb_mpi": "pb_mpi", "bpcomp": "bpcomp", "tracecomp": "tracecomp", "mpirun": "mpirun"})
+    monkeypatch.setattr(bi, "_detect_tool_versions", lambda *a, **k: {
+        "pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None})
+    monkeypatch.setattr(bi, "_run_bi_processes", fake_run)
+
+    payload = run_bi_pb(matrix=None, output_dir=out, resume=RESUME_ALL, nsamples=5000, quiet=True)
+
+    assert writes == []
+    assert _read_run_state(out) == state
+    assert launched["nsamples"] == 5000
+    assert payload["params"]["nsamples"] == 5000
 
 
 def test_resume_threads_and_nsamples_joint_override_persists(tmp_path: Path, monkeypatch):
