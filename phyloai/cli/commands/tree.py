@@ -1508,21 +1508,21 @@ def bi_group() -> None:
     type=click.IntRange(2, None),
     default=None,
     show_default=False,
-    help="MPI processes per chain (mpirun -np). On resume, an explicit value overrides run_state.json; when omitted, the saved value is preserved. Fresh runs default to 4.",
+    help="MPI processes per chain (mpirun -np). Fresh runs default to 4. On resume, an explicit value overrides run_state.json and is written back; when omitted, the saved value is used. When adding chains, omitting this option inherits the saved value; an explicit different value is rejected.",
 )
 @click.option(
     "--sample-freq",
     type=click.IntRange(1, None),
-    default=1,
-    show_default=True,
-    help="Save one MCMC point every N cycles (pb_mpi -x <every>). Lower values give denser sampling but larger files.",
+    default=None,
+    show_default=False,
+    help="Save one MCMC point every N cycles (pb_mpi -x <every>). Lower values give denser sampling but larger files. Fresh runs default to 1; on --resume the stored value is used; when adding chains, omitting this option inherits the saved value and an explicit different value is rejected.",
 )
 @click.option(
     "--nsamples",
     type=int,
     default=None,
     show_default=False,
-    help="Total MCMC cycles per chain after which pb_mpi stops (pb_mpi -x <until>). -1 = run forever (a stop signal terminates). Default (not set) = -1 for fresh runs, or use the stored value on --resume. Note: with --sample-freq=N, the number of saved points is --nsamples / N. On --resume, a new --nsamples value overrides the stored target; use this to extend a completed run (e.g. --resume --nsamples 10000).",
+    help="Total MCMC cycles per chain after which pb_mpi stops (pb_mpi -x <until>). -1 = run forever (a stop signal terminates). Fresh runs default to -1. On --resume, an explicit value is written back only when it differs from the stored target; when omitted, the saved value is used. When adding chains, omitting this option inherits the saved value and an explicit different value is rejected. Note: with --sample-freq=N, the number of saved points is --nsamples / N.",
 )
 @click.option(
     "--monitor-freq",

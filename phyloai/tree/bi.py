@@ -1154,7 +1154,7 @@ def run_bi_pb(
     chain_prefix: str = "chain",
     chain_names: str | None = None,
     threads: int | None = None,
-    sample_freq: int = 1,
+    sample_freq: int | None = None,
     nsamples: int | None = None,
     resume: str | None = None,
     monitor_freq: int = 100,
@@ -1181,13 +1181,27 @@ def run_bi_pb(
     tool_versions = _detect_tool_versions(tools) if not dry_run else {"pb_mpi": None, "bpcomp": None, "tracecomp": None, "mpirun": None}
     nsamples_updated = False
     threads_updated = False
-    if threads is None and resume is None:
-        threads = 4
+    if resume is None:
+        # Adding chains to an existing run must inherit the stored execution and
+        # sampling values. Otherwise omitted options fall back to fresh-run defaults
+        # and the consistency check reports a spurious conflict.
+        if chain_names and not overwrite and (output_dir / "run_state.json").exists():
+            existing_state = _read_run_state(output_dir)
+            if threads is None:
+                threads = int(existing_state["threads"])
+            if nsamples is None:
+                nsamples = int(existing_state["nsamples"])
+            if sample_freq is None:
+                sample_freq = int(existing_state["sample_freq"])
+        if threads is None:
+            threads = 4
+        if nsamples is None:
+            nsamples = -1
+        if sample_freq is None:
+            sample_freq = 1
     if threads is not None and threads < 2:
         raise ValueError("--threads must be at least 2")
     if resume is None:
-        if nsamples is None:
-            nsamples = -1
         names = _resolve_chain_names(chains, chain_prefix, chain_names)
         assert matrix is not None
         state = _state_payload(names, matrix, model_flags, sample_freq, nsamples, threads,
@@ -1216,8 +1230,9 @@ def run_bi_pb(
         if nsamples is not None:
             if nsamples != -1 and nsamples < 1:
                 raise ValueError("--nsamples must be -1 or a positive integer")
-            state["nsamples"] = nsamples
-            nsamples_updated = True
+            nsamples_updated = nsamples != stored_nsamples
+            if nsamples_updated:
+                state["nsamples"] = nsamples
         else:
             nsamples = stored_nsamples
             nsamples_updated = False
